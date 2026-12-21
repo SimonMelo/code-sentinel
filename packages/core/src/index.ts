@@ -11,7 +11,6 @@ export interface ScanJobData {
   scanId: string;
 }
 
-/** Resumo gravado em Scan.summary e exibido no dashboard / check run. */
 export interface ScanSummary {
   total: number;
   newCount: number;

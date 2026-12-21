@@ -10,7 +10,6 @@ import type { Request } from 'express';
 import jwt from 'jsonwebtoken';
 
 export const SESSION_COOKIE = 'cs_session';
-/** O token de usuário de um GitHub App expira em 8h; a sessão acompanha. */
 export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
 export const isHttps = () => (process.env.WEB_URL ?? '').startsWith('https://');
@@ -49,7 +48,6 @@ export function userGithubToken(user: User): string {
   return decryptSecret(user.githubToken, env('SESSION_SECRET'));
 }
 
-/** Chamadas com o token do usuário: 401 do GitHub vira 401 da API (força novo login). */
 export async function asUser<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();

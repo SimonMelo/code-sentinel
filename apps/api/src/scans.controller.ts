@@ -18,7 +18,6 @@ export class ScansController {
     return scan;
   }
 
-  /** Achados do scan + estado de triagem. Os filtros por tag são feitos no dashboard. */
   @Get(':id/findings')
   async findings(@CurrentUser() user: User, @Param('id') id: string) {
     const scan = await prisma.scan.findUnique({ where: { id } });
@@ -26,9 +25,11 @@ export class ScansController {
     await this.scans.assertAccess(user.id, scan.repositoryId);
 
     const [findings, triage] = await Promise.all([
-      prisma.finding.findMany({ where: { scanId: id }, take: MAX_FINDINGS }),
+      prisma.finding.findMany({ where: { scanId: id }, take: MAX_FINDINGS + 1 }),
       prisma.findingTriage.findMany({ where: { repositoryId: scan.repositoryId } }),
     ]);
+    const truncated = findings.length > MAX_FINDINGS;
+    if (truncated) findings.length = MAX_FINDINGS;
     const triageByFp = new Map(triage.map((t) => [t.fingerprint, t]));
 
     const enriched = findings
@@ -43,6 +44,6 @@ export class ScansController {
           (a.file ?? '').localeCompare(b.file ?? ''),
       );
 
-    return { scan, findings: enriched, truncated: findings.length === MAX_FINDINGS };
+    return { scan, findings: enriched, truncated };
   }
 }

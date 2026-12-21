@@ -29,7 +29,6 @@ const TRIAGE_STATUSES = Object.values(TriageStatus) as string[];
 export class ReposController {
   constructor(private readonly scans: ScanService) {}
 
-  /** Repositórios que o usuário enxerga através das instalações do GitHub App. */
   @Get('available')
   async available(@CurrentUser() user: User) {
     const token = userGithubToken(user);
@@ -65,7 +64,6 @@ export class ReposController {
     });
   }
 
-  /** Repositórios monitorados pelo usuário, com o último scan. */
   @Get()
   async list(@CurrentUser() user: User) {
     const repos = await prisma.repository.findMany({
@@ -76,7 +74,6 @@ export class ReposController {
     return repos.map(({ scans, ...repo }) => ({ ...repo, lastScan: scans[0] ?? null }));
   }
 
-  /** Ativa o monitoramento e dispara a primeira varredura. */
   @Post()
   async enable(@CurrentUser() user: User, @Body() body: { githubId?: number; installationId?: number }) {
     const githubId = Number(body?.githubId);
@@ -121,7 +118,9 @@ export class ReposController {
   @Delete(':id')
   async disable(@CurrentUser() user: User, @Param('id') id: string) {
     await this.scans.assertAccess(user.id, id);
-    await prisma.repository.update({ where: { id }, data: { enabled: false } });
+    await prisma.repositoryAccess.delete({ where: { userId_repositoryId: { userId: user.id, repositoryId: id } } });
+    const remaining = await prisma.repositoryAccess.count({ where: { repositoryId: id } });
+    if (remaining === 0) await prisma.repository.update({ where: { id }, data: { enabled: false } });
     return { ok: true };
   }
 
@@ -131,7 +130,6 @@ export class ReposController {
     return this.scans.scanDefaultBranch(repo, 'manual');
   }
 
-  /** Triagem: marca o achado como triado, falso positivo ou corrigido (vale para as próximas varreduras). */
   @Patch(':id/findings/:fingerprint')
   async triage(
     @CurrentUser() user: User,

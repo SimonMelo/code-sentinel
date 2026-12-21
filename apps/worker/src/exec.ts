@@ -8,7 +8,6 @@ export interface RunResult {
 
 const MAX_OUTPUT = 2 * 1024 * 1024;
 
-/** Executa um comando sem shell (sem risco de injeção pelos argumentos). */
 export function run(
   cmd: string,
   args: string[],

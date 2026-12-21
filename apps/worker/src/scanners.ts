@@ -7,12 +7,11 @@ export interface ScannerOutput {
   findings: NormalizedFinding[];
   qualityGate?: string;
   skipped?: string;
+  partialError?: string;
 }
 
 export interface ScanContext {
-  /** Código clonado */
   src: string;
-  /** Pasta para relatórios (fora do código, para não ser escaneada) */
   out: string;
   fullName: string;
 }
@@ -23,7 +22,6 @@ async function readSarif(tool: Tool, file: string): Promise<NormalizedFinding[]>
   return parseSarif(tool, JSON.parse(await readFile(file, 'utf8')));
 }
 
-/** SAST: injeção, XSS, crypto fraca, OWASP Top 10... */
 export const semgrep: Scanner = {
   tool: 'semgrep',
   async run({ src, out }) {
@@ -42,7 +40,6 @@ export const semgrep: Scanner = {
   },
 };
 
-/** Dependências com CVE + misconfigurações (Dockerfile, Kubernetes, Terraform...). */
 export const trivy: Scanner = {
   tool: 'trivy',
   async run({ src, out }) {
@@ -57,7 +54,6 @@ export const trivy: Scanner = {
   },
 };
 
-/** Segredos (tokens, chaves, senhas) commitados no código. */
 export const gitleaks: Scanner = {
   tool: 'gitleaks',
   async run({ src, out }) {
@@ -71,8 +67,6 @@ export const gitleaks: Scanner = {
     return { findings: await readSarif('gitleaks', report) };
   },
 };
-
-/* ---------------------------------- SonarQube ---------------------------------- */
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -97,7 +91,6 @@ async function sonarPaginate(path: string, key: string): Promise<any[]> {
   return all;
 }
 
-/** Bugs, code smells, duplicação, vulnerabilidades e security hotspots + quality gate. */
 export const sonarqube: Scanner = {
   tool: 'sonarqube',
   async run({ src, out, fullName }) {
@@ -115,14 +108,12 @@ export const sonarqube: Scanner = {
         `-Dsonar.projectName=${fullName}`,
         '-Dsonar.sources=.',
         `-Dsonar.host.url=${env('SONAR_HOST_URL')}`,
-        `-Dsonar.token=${env('SONAR_TOKEN')}`,
         `-Dsonar.working.directory=${workDir}`,
         '-Dsonar.scm.disabled=true',
         '-Dsonar.exclusions=**/node_modules/**,**/dist/**,**/build/**,**/bin/**,**/obj/**,**/*.min.js',
-        // Projetos Java exigem esta propriedade; sem build, apontamos para uma pasta vazia
         `-Dsonar.java.binaries=${emptyBinaries}`,
       ],
-      { cwd: src, timeoutMs: 30 * 60_000 },
+      { cwd: src, timeoutMs: 30 * 60_000, env: { SONAR_TOKEN: env('SONAR_TOKEN') } },
     );
     if (r.code !== 0) throw new Error(`sonar-scanner saiu com código ${r.code}: ${tail(r.stdout + r.stderr)}`);
 
@@ -130,7 +121,6 @@ export const sonarqube: Scanner = {
     const ceTaskId = /ceTaskId=(\S+)/.exec(reportTask)?.[1];
     if (!ceTaskId) throw new Error('report-task.txt sem ceTaskId');
 
-    // Espera o processamento do relatório no servidor
     const deadline = Date.now() + 15 * 60_000;
     for (;;) {
       const { task } = await sonarGet(`/api/ce/task?id=${encodeURIComponent(ceTaskId)}`);
@@ -142,10 +132,17 @@ export const sonarqube: Scanner = {
 
     const publicUrl = process.env.SONAR_PUBLIC_URL || env('SONAR_HOST_URL');
     const key = encodeURIComponent(projectKey);
+    const partialErrors: string[] = [];
     const [issues, hotspots, gate] = await Promise.all([
       sonarPaginate(`/api/issues/search?componentKeys=${key}&resolved=false`, 'issues'),
-      sonarPaginate(`/api/hotspots/search?projectKey=${key}&status=TO_REVIEW`, 'hotspots').catch(() => []),
-      sonarGet(`/api/qualitygates/project_status?projectKey=${key}`).catch(() => null),
+      sonarPaginate(`/api/hotspots/search?projectKey=${key}&status=TO_REVIEW`, 'hotspots').catch((e) => {
+        partialErrors.push(`hotspots: ${e instanceof Error ? e.message : String(e)}`);
+        return [];
+      }),
+      sonarGet(`/api/qualitygates/project_status?projectKey=${key}`).catch((e) => {
+        partialErrors.push(`quality gate: ${e instanceof Error ? e.message : String(e)}`);
+        return null;
+      }),
     ]);
 
     return {
@@ -154,6 +151,7 @@ export const sonarqube: Scanner = {
         ...hotspots.map((h) => mapSonarHotspot(h, projectKey, publicUrl)),
       ],
       qualityGate: gate?.projectStatus?.status,
+      partialError: partialErrors.length > 0 ? partialErrors.join('; ') : undefined,
     };
   },
 };

@@ -26,7 +26,6 @@ export const SECURITY_TYPES: readonly FindingType[] = [
 
 export type Tool = 'semgrep' | 'trivy' | 'gitleaks' | 'sonarqube';
 
-/** Modelo único para qualquer achado, venha de qual ferramenta vier. */
 export interface NormalizedFinding {
   fingerprint: string;
   tool: Tool;
@@ -45,11 +44,9 @@ export interface NormalizedFinding {
 }
 
 export type FindingInput = Omit<NormalizedFinding, 'tags' | 'fingerprint'> & {
-  /** Algo estável para identificar o achado entre commits (hash do trecho, chave da ferramenta...). */
   fingerprintHint?: string;
 };
 
-/** critical = 5 ... info = 1 */
 export function severityRank(severity: Severity): number {
   return SEVERITIES.length - SEVERITIES.indexOf(severity);
 }
@@ -62,7 +59,6 @@ export function parseSeverity(value: string | undefined, fallback: Severity): Se
   return (SEVERITIES as readonly string[]).includes(value ?? '') ? (value as Severity) : fallback;
 }
 
-/** Converte nota CVSS (0–10) em severidade. */
 export function severityFromScore(score: number): Severity {
   if (score >= 9) return 'critical';
   if (score >= 7) return 'high';
@@ -91,7 +87,6 @@ function normalizeOwasp(category: string, year?: string): string {
   return year ? `A${n}:${year}` : `A${n}`;
 }
 
-/** Extrai CWE e categorias OWASP de tags/textos das ferramentas (ex.: "CWE-89: ...", "OWASP-A03:2021", "owasp-a3"). */
 export function extractClassifications(texts: Array<string | undefined>): { cwe: string[]; owasp: string[] } {
   const cwe = new Set<string>();
   const owasp = new Set<string>();
@@ -103,7 +98,6 @@ export function extractClassifications(texts: Array<string | undefined>): { cwe:
   return { cwe: [...cwe], owasp: [...owasp] };
 }
 
-/** Tags padronizadas usadas no dashboard, nos comentários de PR e como labels nas issues. */
 export function buildTags(f: Omit<NormalizedFinding, 'tags' | 'fingerprint'>): string[] {
   const tags = [`severity:${f.severity}`, `type:${f.type}`, `tool:${f.tool}`];
   tags.push(SECURITY_TYPES.includes(f.type) ? 'area:security' : 'area:quality');
@@ -144,7 +138,6 @@ export function labelColor(name: string): string {
   return 'ededed';
 }
 
-/** Labels aplicadas nas issues do GitHub (subconjunto das tags, para não poluir o repositório). */
 export function issueLabels(f: NormalizedFinding): string[] {
   return ['code-sentinel', `severity:${f.severity}`, `type:${f.type}`, ...f.owasp.map((o) => `owasp:${o}`)].map((l) =>
     l.slice(0, 50),

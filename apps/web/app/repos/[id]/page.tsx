@@ -62,7 +62,6 @@ export default function RepoPage() {
     );
   }, [findings, selected, query, onlyNew, showClosed]);
 
-  // Contagem de tags dentro do que está filtrado (drill-down)
   const facets = useMemo(() => {
     const counts = new Map<string, number>();
     for (const f of visible) for (const t of f.tags) counts.set(t, (counts.get(t) ?? 0) + 1);

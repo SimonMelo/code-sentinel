@@ -2,6 +2,21 @@
 
 Plataforma para analisar **segurança, vulnerabilidades e qualidade** dos seus repositórios do GitHub, com login pelo GitHub, varredura automática a cada push/PR e achados classificados por **tags**.
 
+Projeto aberto e em evolução — sugestões, issues e PRs são bem-vindos.
+
+## Stack
+
+| Camada | Tecnologia |
+|---|---|
+| Dashboard | Next.js (App Router) + React |
+| API | NestJS |
+| Fila | BullMQ + Redis |
+| Banco | PostgreSQL + Prisma |
+| Worker | Node.js em Docker (Semgrep, Trivy, Gitleaks, SonarScanner) |
+| Autenticação | GitHub App (OAuth + webhooks assinados) |
+
+## Arquitetura
+
 ```
                 ┌──────────────┐  OAuth / webhooks  ┌──────────────┐
   Navegador ──▶ │  Next.js     │ ── /api/* proxy ──▶ │  NestJS API  │◀── GitHub (push, pull_request)
@@ -160,7 +175,7 @@ apps/web          Next.js: login, seleção de repositórios, dashboard com filt
 
 - O token do usuário fica **criptografado** (AES-256-GCM) no banco. A sessão é um cookie httpOnly assinado.
 - Os webhooks são validados por **HMAC SHA-256**.
-- O worker usa tokens de instalação de curta duração e **nunca executa o código do repositório** (nada de `npm install` ou build). O token não aparece em logs.
+- O worker usa tokens de instalação de curta duração e **nunca executa o código do repositório** (nada de `npm install` ou build). O token não aparece em logs nem na lista de processos (passado via variável de ambiente, não como argumento de linha de comando).
 - Os relatórios do Gitleaks são gerados com `--redact`, então o segredo nunca é gravado no banco.
 
 ## Limitações conhecidas e próximos passos
@@ -173,3 +188,8 @@ apps/web          Next.js: login, seleção de repositórios, dashboard com filt
   - Varredura do histórico git com o Gitleaks
   - Notificações
   - Deploy em produção com HTTPS
+  - Observabilidade (logs estruturados, métricas)
+
+## Contribuindo
+
+Issues, sugestões e pull requests são bem-vindos. Antes de abrir um PR grande, vale abrir uma issue descrevendo a mudança proposta.

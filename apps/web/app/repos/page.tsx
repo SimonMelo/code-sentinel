@@ -32,7 +32,6 @@ export default function ReposPage() {
       .finally(() => setLoading(false));
   }, [loadMonitored, loadAvailable]);
 
-  // Atualiza enquanto houver varredura em andamento
   const anyRunning = monitored.some((r) => r.lastScan && ['queued', 'running'].includes(r.lastScan.status));
   useEffect(() => {
     if (!anyRunning) return;

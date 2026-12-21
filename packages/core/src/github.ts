@@ -26,7 +26,6 @@ function privateKey(): string {
   return cachedKey;
 }
 
-/** JWT do próprio GitHub App (válido por ~9 min), usado para gerar tokens de instalação. */
 export function createAppJwt(): string {
   const now = Math.floor(Date.now() / 1000);
   return jwt.sign({ iat: now - 60, exp: now + 9 * 60, iss: env('GITHUB_APP_ID') }, privateKey(), {
@@ -36,7 +35,6 @@ export function createAppJwt(): string {
 
 const tokenCache = new Map<number, { token: string; expiresAt: number }>();
 
-/** Token de instalação (escopo: só os repositórios onde o App foi instalado). */
 export async function getInstallationToken(installationId: number): Promise<string> {
   const cached = tokenCache.get(installationId);
   if (cached && cached.expiresAt - Date.now() > 5 * 60_000) return cached.token;

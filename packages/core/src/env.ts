@@ -4,7 +4,6 @@ import { config } from 'dotenv';
 
 let loaded = false;
 
-/** Procura um .env subindo a partir do diretório atual (funciona rodando de qualquer workspace). */
 export function loadEnv(): void {
   if (loaded) return;
   loaded = true;
@@ -41,7 +40,6 @@ export function envInt(name: string, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-/** Resolve caminhos relativos a partir da pasta onde está o .env. */
 export function resolveFromEnvDir(path: string): string {
   return isAbsolute(path) ? path : resolve(process.env.CS_ENV_DIR ?? process.cwd(), path);
 }

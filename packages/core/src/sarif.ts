@@ -16,13 +16,12 @@ function normalizePath(uri?: string): string | undefined {
   try {
     p = decodeURIComponent(p);
   } catch {
-    /* mantém como veio */
+    /* empty */
   }
   return p.replace(/^\.\//, '');
 }
 
 function firstValue(obj: Record<string, string> | undefined): string | undefined {
-  // Ignora valores vazios (o Gitleaks envia commitSha/email/author em branco ao varrer diretórios)
   return obj ? Object.values(obj).find((v) => typeof v === 'string' && v.trim() !== '') : undefined;
 }
 
@@ -62,9 +61,9 @@ function sarifType(tool: Tool, ruleId: string, tags: string[], hasCwe: boolean):
   return 'code-smell';
 }
 
-/** Converte um relatório SARIF 2.1 (Semgrep, Trivy, Gitleaks...) para o modelo único. */
 export function parseSarif(tool: Tool, log: any): NormalizedFinding[] {
   const findings: NormalizedFinding[] = [];
+  const fallbackOrdinal = new Map<string, number>();
   for (const run of log?.runs ?? []) {
     const rules: any[] = run?.tool?.driver?.rules ?? [];
     const byId = new Map<string, any>(rules.map((r) => [r.id, r]));
@@ -82,6 +81,18 @@ export function parseSarif(tool: Tool, log: any): NormalizedFinding[] {
       const title: string =
         tool === 'semgrep' ? humanize(ruleId) : (rule.shortDescription?.text ?? rule.name ?? humanize(ruleId));
 
+      const stableHint =
+        firstValue(result.partialFingerprints) ??
+        firstValue(result.fingerprints) ??
+        (tool !== 'gitleaks' ? location?.region?.snippet?.text?.trim() : undefined);
+      let fingerprintHint = stableHint;
+      if (!fingerprintHint) {
+        const key = `${ruleId}:${file ?? ''}:${line ?? ''}:${message}`;
+        const ordinal = fallbackOrdinal.get(key) ?? 0;
+        fallbackOrdinal.set(key, ordinal + 1);
+        fingerprintHint = `${line}:${message}:${ordinal}`;
+      }
+
       findings.push(
         finalizeFinding({
           tool,
@@ -96,12 +107,7 @@ export function parseSarif(tool: Tool, log: any): NormalizedFinding[] {
           cwe,
           owasp,
           helpUrl: rule.helpUri,
-          // Nunca usar o snippet do gitleaks (contém o segredo); o hash da linha basta.
-          fingerprintHint:
-            firstValue(result.partialFingerprints) ??
-            firstValue(result.fingerprints) ??
-            (tool !== 'gitleaks' ? location?.region?.snippet?.text?.trim() : undefined) ??
-            `${line}:${message}`,
+          fingerprintHint,
         }),
       );
     }

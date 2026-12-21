@@ -42,8 +42,6 @@ const truncate = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}
 const bySeverity = (a: NormalizedFinding, b: NormalizedFinding) => severityRank(b.severity) - severityRank(a.severity);
 const dashboardUrl = (repo: Repository) => (process.env.WEB_URL ? `${process.env.WEB_URL}/repos/${repo.id}` : undefined);
 
-/* ---------------------------------- Check run ---------------------------------- */
-
 export async function createCheckRun(gh: RepoClient, sha: string): Promise<number> {
   const res = await gh.req<{ id: number }>('POST', '/check-runs', {
     name: 'Code Sentinel',
@@ -108,9 +106,6 @@ export async function completeCheckRun(
   });
 }
 
-/* ------------------------------ Review no Pull Request ------------------------------ */
-
-/** Linhas adicionadas (lado RIGHT) de cada arquivo do PR — só nelas o GitHub aceita comentário. */
 function addedLines(patch?: string): Set<number> {
   const lines = new Set<number>();
   if (!patch) return lines;
@@ -184,8 +179,6 @@ export async function publishReview(
   return selected.length;
 }
 
-/* ------------------------------ Issues com labels ------------------------------ */
-
 async function ensureLabels(gh: RepoClient, names: string[], cache: Set<string>) {
   for (const name of names) {
     if (cache.has(name)) continue;
@@ -232,10 +225,6 @@ function issueBody(repo: Repository, scan: Scan, f: NormalizedFinding): string {
     .join('\n');
 }
 
-/**
- * Na branch principal: abre issues para achados graves sem issue,
- * e fecha as issues cujos achados não aparecem mais (só se todos os scanners rodaram com sucesso).
- */
 export async function syncIssues(
   gh: RepoClient,
   repo: Repository,
@@ -254,7 +243,11 @@ export async function syncIssues(
 
   let created = 0;
   const candidates = findings
-    .filter((f) => meetsSeverity(f.severity, min) && !ignored.has(f.fingerprint) && !triageByFp.get(f.fingerprint)?.issueNumber)
+    .filter((f) => {
+      if (!meetsSeverity(f.severity, min) || ignored.has(f.fingerprint)) return false;
+      const t = triageByFp.get(f.fingerprint);
+      return !t || !t.issueNumber || t.status === 'fixed';
+    })
     .sort(bySeverity)
     .slice(0, max);
 
@@ -269,7 +262,7 @@ export async function syncIssues(
     await prisma.findingTriage.upsert({
       where: { repositoryId_fingerprint: { repositoryId: repo.id, fingerprint: f.fingerprint } },
       create: { repositoryId: repo.id, fingerprint: f.fingerprint, issueNumber: issue.number },
-      update: { issueNumber: issue.number },
+      update: { issueNumber: issue.number, status: 'open' },
     });
     created++;
   }

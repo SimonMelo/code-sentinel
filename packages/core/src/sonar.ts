@@ -28,7 +28,6 @@ function ruleUrl(publicUrl: string, rule: string): string {
   return `${publicUrl.replace(/\/$/, '')}/coding_rules?open=${encodeURIComponent(rule)}&rule_key=${encodeURIComponent(rule)}`;
 }
 
-/** Issue do SonarQube (/api/issues/search) → modelo único. Suporta o modelo antigo (type/severity) e o novo (impacts). */
 export function mapSonarIssue(issue: any, projectKey: string, publicUrl: string): NormalizedFinding {
   const impacts: any[] = issue.impacts ?? [];
   let severity: Severity = LEGACY_SEVERITY[issue.severity] ?? 'medium';
@@ -62,7 +61,6 @@ export function mapSonarIssue(issue: any, projectKey: string, publicUrl: string)
   });
 }
 
-/** Security hotspot do SonarQube (/api/hotspots/search) → modelo único. */
 export function mapSonarHotspot(hotspot: any, projectKey: string, publicUrl: string): NormalizedFinding {
   const probability: Record<string, Severity> = { HIGH: 'high', MEDIUM: 'medium', LOW: 'low' };
   const ruleId = hotspot.ruleKey ?? hotspot.rule?.key ?? 'hotspot';

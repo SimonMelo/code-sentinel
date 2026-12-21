@@ -14,7 +14,6 @@ model User {
   login       String
   name        String?
   avatarUrl   String?
-  /// Token OAuth do usuário (user-to-server), criptografado com AES-256-GCM
   githubToken String?
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
@@ -107,7 +106,6 @@ enum TriageStatus {
   fixed
 }
 
-/// Estado do achado que sobrevive entre varreduras (triagem + issue vinculada)
 model FindingTriage {
   id           String       @id @default(cuid())
   repositoryId String
@@ -121,7 +119,6 @@ model FindingTriage {
   @@unique([repositoryId, fingerprint])
 }
 
-/// Evita comentar duas vezes o mesmo achado no mesmo PR
 model PrComment {
   id           String   @id @default(cuid())
   repositoryId String

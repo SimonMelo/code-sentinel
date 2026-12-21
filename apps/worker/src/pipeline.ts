@@ -36,16 +36,15 @@ export async function processScan(scanId: string): Promise<void> {
     publishErrors.push(`check run: ${errorMessage(e)}`);
   }
 
-  const work = await mkdtemp(join(process.env.WORK_DIR || tmpdir(), 'cs-'));
-  const src = join(work, 'src');
-  const out = join(work, 'out');
-
+  let work: string | undefined;
   try {
+    work = await mkdtemp(join(process.env.WORK_DIR || tmpdir(), 'cs-'));
+    const src = join(work, 'src');
+    const out = join(work, 'out');
     await mkdir(src);
     await mkdir(out);
     await cloneAtSha(repo.fullName, scan.sha, token, src);
 
-    // SonarQube Community analisa só uma branch: por padrão não roda em PR para não sobrescrever a análise da principal
     const scanners: Scanner[] = [semgrep, trivy, gitleaks];
     if (!isPr || envBool('SONAR_ON_PULL_REQUESTS', false)) scanners.push(sonarqube);
 
@@ -65,7 +64,7 @@ export async function processScan(scanId: string): Promise<void> {
         tools[tool] = { status: 'skipped', count: 0, detail: r.value.skipped };
         return;
       }
-      tools[tool] = { status: 'ok', count: r.value.findings.length };
+      tools[tool] = { status: 'ok', count: r.value.findings.length, detail: r.value.partialError };
       if (r.value.qualityGate) qualityGate = r.value.qualityGate;
       for (const f of r.value.findings) byFingerprint.set(f.fingerprint, f);
     });
@@ -73,7 +72,6 @@ export async function processScan(scanId: string): Promise<void> {
       tools.sonarqube = { status: 'skipped', count: 0, detail: 'PR (SONAR_ON_PULL_REQUESTS=false)' };
     }
 
-    // "Novo" = não estava no último scan concluído da branch principal
     const baseline = await prisma.scan.findFirst({
       where: { repositoryId: repo.id, prNumber: null, status: 'completed', id: { not: scan.id } },
       orderBy: { createdAt: 'desc' },
@@ -110,7 +108,6 @@ export async function processScan(scanId: string): Promise<void> {
       });
     }
 
-    // Falsos positivos marcados na triagem não bloqueiam nem geram comentário/issue
     const ignored = new Set(
       (
         await prisma.findingTriage.findMany({
@@ -140,7 +137,6 @@ export async function processScan(scanId: string): Promise<void> {
       publish: { errors: publishErrors },
     };
 
-    // Publicação no GitHub: falhas aqui não derrubam o scan
     if (checkRunId) {
       try {
         const title =
@@ -197,6 +193,6 @@ export async function processScan(scanId: string): Promise<void> {
     }
     throw e;
   } finally {
-    await rm(work, { recursive: true, force: true }).catch(() => undefined);
+    if (work) await rm(work, { recursive: true, force: true }).catch(() => undefined);
   }
 }

@@ -14,7 +14,6 @@ interface NewScan {
 export class ScanService {
   constructor(private readonly queue: QueueService) {}
 
-  /** Garante que o usuário tem acesso ao repositório (registrado quando ele ativou o monitoramento). */
   async assertAccess(userId: string, repositoryId: string): Promise<Repository> {
     const repo = await prisma.repository.findFirst({
       where: { id: repositoryId, access: { some: { userId } } },
@@ -34,18 +33,21 @@ export class ScanService {
   }
 
   async create(data: NewScan) {
-    // Evita enfileirar duas vezes o mesmo commit/PR
-    const existing = await prisma.scan.findFirst({
-      where: {
-        repositoryId: data.repositoryId,
-        sha: data.sha,
-        prNumber: data.prNumber ?? null,
-        status: { in: ['queued', 'running'] },
-      },
+    const lockKey = `${data.repositoryId}:${data.sha}:${data.prNumber ?? ''}`;
+    const { scan, created } = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      const existing = await tx.scan.findFirst({
+        where: {
+          repositoryId: data.repositoryId,
+          sha: data.sha,
+          prNumber: data.prNumber ?? null,
+          status: { in: ['queued', 'running'] },
+        },
+      });
+      if (existing) return { scan: existing, created: false };
+      return { scan: await tx.scan.create({ data }), created: true };
     });
-    if (existing) return existing;
-    const scan = await prisma.scan.create({ data });
-    await this.queue.enqueue(scan.id);
+    if (created) await this.queue.enqueue(scan.id);
     return scan;
   }
 }

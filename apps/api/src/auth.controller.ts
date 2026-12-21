@@ -10,7 +10,6 @@ const callbackUrl = () => `${env('WEB_URL')}/api/auth/github/callback`;
 
 @Controller('auth')
 export class AuthController {
-  /** Redireciona para o GitHub (login via OAuth do GitHub App). */
   @Get('github/login')
   login(@Res() res: Response) {
     const state = randomBytes(16).toString('hex');
