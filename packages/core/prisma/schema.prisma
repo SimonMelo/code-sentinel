@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String             @id @default(cuid())
+  githubId    Int                @unique
+  login       String
+  name        String?
+  avatarUrl   String?
+  /// Token OAuth do usuário (user-to-server), criptografado com AES-256-GCM
+  githubToken String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  access      RepositoryAccess[]
+}
+
+model Repository {
+  id             String             @id @default(cuid())
+  githubId       Int                @unique
+  fullName       String
+  installationId Int
+  defaultBranch  String
+  private        Boolean            @default(false)
+  enabled        Boolean            @default(true)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  access         RepositoryAccess[]
+  scans          Scan[]
+  triage         FindingTriage[]
+}
+
+model RepositoryAccess {
+  userId       String
+  repositoryId String
+  createdAt    DateTime   @default(now())
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@id([userId, repositoryId])
+}
+
+enum ScanStatus {
+  queued
+  running
+  completed
+  failed
+}
+
+model Scan {
+  id           String     @id @default(cuid())
+  repositoryId String
+  ref          String
+  sha          String
+  prNumber     Int?
+  trigger      String
+  status       ScanStatus @default(queued)
+  checkRunId   BigInt?
+  qualityGate  String?
+  conclusion   String?
+  summary      Json?
+  error        String?
+  createdAt    DateTime   @default(now())
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  repository   Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  findings     Finding[]
+
+  @@index([repositoryId, createdAt])
+}
+
+model Finding {
+  id           String   @id @default(cuid())
+  scanId       String
+  repositoryId String
+  fingerprint  String
+  tool         String
+  ruleId       String
+  title        String
+  message      String   @db.Text
+  severity     String
+  type         String
+  file         String?
+  line         Int?
+  endLine      Int?
+  cwe          String[]
+  owasp        String[]
+  tags         String[]
+  helpUrl      String?
+  isNew        Boolean  @default(true)
+  scan         Scan     @relation(fields: [scanId], references: [id], onDelete: Cascade)
+
+  @@index([scanId])
+  @@index([repositoryId, fingerprint])
+}
+
+enum TriageStatus {
+  open
+  triaged
+  false_positive
+  fixed
+}
+
+/// Estado do achado que sobrevive entre varreduras (triagem + issue vinculada)
+model FindingTriage {
+  id           String       @id @default(cuid())
+  repositoryId String
+  fingerprint  String
+  status       TriageStatus @default(open)
+  issueNumber  Int?
+  note         String?
+  updatedAt    DateTime     @updatedAt
+  repository   Repository   @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@unique([repositoryId, fingerprint])
+}
+
+/// Evita comentar duas vezes o mesmo achado no mesmo PR
+model PrComment {
+  id           String   @id @default(cuid())
+  repositoryId String
+  prNumber     Int
+  fingerprint  String
+  createdAt    DateTime @default(now())
+
+  @@unique([repositoryId, prNumber, fingerprint])
+}

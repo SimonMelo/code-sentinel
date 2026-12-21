@@ -1,0 +1,101 @@
+# Uso básico (infra + worker com os scanners):
+#   docker compose up -d --build
+# Tudo em containers (inclui API e dashboard):
+#   docker compose --profile full up -d --build
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: sentinel
+      POSTGRES_DB: sentinel
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinel"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+
+  sonar-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: sonar
+      POSTGRES_DB: sonar
+    volumes: [sonar-pgdata:/var/lib/postgresql/data]
+
+  sonarqube:
+    image: sonarqube:community
+    depends_on: [sonar-db]
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: sonar
+      # Facilita rodar no Docker Desktop (Windows/WSL2) sem ajustar vm.max_map_count
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    ports: ["9000:9000"]
+    volumes:
+      - sonar-data:/opt/sonarqube/data
+      - sonar-extensions:/opt/sonarqube/extensions
+      - sonar-logs:/opt/sonarqube/logs
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://sentinel:sentinel@postgres:5432/sentinel
+      REDIS_URL: redis://redis:6379
+      SONAR_HOST_URL: http://sonarqube:9000
+      GITHUB_APP_PRIVATE_KEY_PATH: /run/secrets/github-app.pem
+      TRIVY_CACHE_DIR: /cache/trivy
+      WORK_DIR: /work
+    volumes:
+      - ./github-app.private-key.pem:/run/secrets/github-app.pem:ro
+      - trivy-cache:/cache/trivy
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+      sonarqube: { condition: service_started }
+    restart: unless-stopped
+
+  api:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://sentinel:sentinel@postgres:5432/sentinel
+      REDIS_URL: redis://redis:6379
+      GITHUB_APP_PRIVATE_KEY_PATH: /run/secrets/github-app.pem
+    volumes:
+      - ./github-app.private-key.pem:/run/secrets/github-app.pem:ro
+    ports: ["4000:4000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  web:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_URL: http://api:4000
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  sonar-pgdata:
+  sonar-data:
+  sonar-extensions:
+  sonar-logs:
+  trivy-cache:

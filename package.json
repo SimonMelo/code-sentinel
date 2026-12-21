@@ -1,0 +1,22 @@
+{
+  "name": "code-sentinel",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Análise de segurança, vulnerabilidades e code review para repositórios do GitHub",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:core": "npm run build -w @cs/core",
+    "db:push": "npm run db:push -w @cs/core",
+    "dev:api": "npm run start:dev -w @cs/api",
+    "dev:worker": "npm run dev -w @cs/worker",
+    "dev:web": "npm run dev -w @cs/web",
+    "build": "npm run build -w @cs/core && npm run build -w @cs/api -w @cs/worker -w @cs/web",
+    "typecheck": "npm run build:core && npm run typecheck -w @cs/api -w @cs/worker -w @cs/web"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
