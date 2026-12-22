@@ -11,5 +11,6 @@ npm-debug.log*
 coverage/
 .vscode/
 .idea/
+.claude/
 .DS_Store
 Thumbs.db
