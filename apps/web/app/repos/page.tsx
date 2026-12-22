@@ -2,9 +2,13 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Button, Card, Input, List, Space, Typography } from 'antd';
+import { PageLoading } from '@/components/PageLoading';
+import { Pill } from '@/components/Pill';
 import { SeverityCounts } from '@/components/SeverityBar';
 import { api } from '@/lib/api';
 import { STATUS_LABEL, timeAgo } from '@/lib/format';
+import { gateColor, statusColor } from '@/lib/theme';
 import type { AvailableRepo, Repo } from '@/lib/types';
 
 export default function ReposPage() {
@@ -60,128 +64,122 @@ export default function ReposPage() {
     [available, monitored, filter],
   );
 
-  if (loading) return <p className="muted">Carregando…</p>;
+  if (loading) return <PageLoading />;
 
   return (
-    <>
-      {error && <div className="alert">{error}</div>}
+    <Space direction="vertical" size={20} style={{ width: '100%' }}>
+      {error && <Alert type="error" message={error} showIcon closable onClose={() => setError(null)} />}
 
-      <section className="card">
-        <div className="card-head">
-          <h2>Repositórios monitorados</h2>
-        </div>
+      <Card title="Repositórios monitorados">
         {monitored.length === 0 ? (
-          <p className="muted">Nenhum ainda. Escolha abaixo quais repositórios quer analisar.</p>
+          <Typography.Text type="secondary">Nenhum ainda. Escolha abaixo quais repositórios quer analisar.</Typography.Text>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Repositório</th>
-                <th>Última varredura</th>
-                <th>Crít · Alta · Méd · Baixa</th>
-                <th>Gate</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {monitored.map((r) => {
-                const s = r.lastScan;
-                return (
-                  <tr key={r.id}>
-                    <td>
-                      <Link href={`/repos/${r.id}`} className="repo-link">
-                        {r.fullName}
-                      </Link>
-                      {r.private && <span className="pill">privado</span>}
-                    </td>
-                    <td>
-                      {s ? (
-                        <>
-                          <span className={`status status-${s.status}`}>{STATUS_LABEL[s.status]}</span>{' '}
-                          <span className="muted small">{timeAgo(s.createdAt)}</span>
-                        </>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </td>
-                    <td>{s?.summary ? <SeverityCounts counts={s.summary.bySeverity} /> : <span className="muted">—</span>}</td>
-                    <td>
-                      {s?.conclusion ? (
-                        <span className={`gate gate-${s.conclusion}`}>{s.conclusion === 'success' ? 'Passou' : s.conclusion === 'failure' ? 'Reprovado' : 'Neutro'}</span>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </td>
-                    <td className="actions">
-                      <button
-                        className="btn small"
-                        disabled={busy !== null}
-                        onClick={() => act(`scan-${r.id}`, () => api(`/repos/${r.id}/scans`, { method: 'POST' }))}
-                      >
-                        {busy === `scan-${r.id}` ? 'Enfileirando…' : 'Escanear agora'}
-                      </button>
-                      <Link href={`/repos/${r.id}`} className="btn small ghost">
-                        Achados
-                      </Link>
-                      <button
-                        className="btn small ghost danger"
-                        disabled={busy !== null}
-                        onClick={() => {
-                          if (confirm(`Parar de monitorar ${r.fullName}? O histórico é mantido.`))
-                            act(`off-${r.id}`, () => api(`/repos/${r.id}`, { method: 'DELETE' }));
-                        }}
-                      >
-                        Parar
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <List
+            itemLayout="horizontal"
+            dataSource={monitored}
+            renderItem={(r) => {
+              const s = r.lastScan;
+              return (
+                <List.Item
+                  actions={[
+                    <Button
+                      key="scan"
+                      size="small"
+                      loading={busy === `scan-${r.id}`}
+                      onClick={() => act(`scan-${r.id}`, () => api(`/repos/${r.id}/scans`, { method: 'POST' }))}
+                    >
+                      {busy === `scan-${r.id}` ? 'Enfileirando…' : 'Escanear agora'}
+                    </Button>,
+                    <Link key="open" href={`/repos/${r.id}`} className="nav-link">
+                      Achados
+                    </Link>,
+                    <Button
+                      key="off"
+                      size="small"
+                      danger
+                      type="text"
+                      loading={busy === `off-${r.id}`}
+                      onClick={() => {
+                        if (confirm(`Parar de monitorar ${r.fullName}? O histórico é mantido.`))
+                          act(`off-${r.id}`, () => api(`/repos/${r.id}`, { method: 'DELETE' }));
+                      }}
+                    >
+                      Parar
+                    </Button>,
+                  ]}
+                >
+                  <List.Item.Meta
+                    title={
+                      <Space>
+                        <Link href={`/repos/${r.id}`} className="nav-link" style={{ fontSize: 15 }}>
+                          {r.fullName}
+                        </Link>
+                        {r.private && <Pill color="#8d90b8">privado</Pill>}
+                        {s && <Pill color={statusColor[s.status]}>{STATUS_LABEL[s.status]}</Pill>}
+                        {s?.conclusion && (
+                          <Pill color={gateColor[s.conclusion]}>
+                            {s.conclusion === 'success' ? 'Gate: passou' : s.conclusion === 'failure' ? 'Gate: reprovado' : 'Gate: neutro'}
+                          </Pill>
+                        )}
+                      </Space>
+                    }
+                    description={
+                      <Space size={12}>
+                        {s && <Typography.Text type="secondary">{timeAgo(s.createdAt)}</Typography.Text>}
+                        {s?.summary && <SeverityCounts counts={s.summary.bySeverity} />}
+                      </Space>
+                    }
+                  />
+                </List.Item>
+              );
+            }}
+          />
         )}
-      </section>
+      </Card>
 
-      <section className="card">
-        <div className="card-head">
-          <h2>Adicionar repositórios</h2>
-          {installUrl && (
-            <a className="btn small ghost" href={installUrl} target="_blank" rel="noreferrer">
+      <Card
+        title="Adicionar repositórios"
+        extra={
+          installUrl && (
+            <a className="ext-link" href={installUrl} target="_blank" rel="noreferrer">
               Instalar / escolher repos no GitHub ↗
             </a>
+          )
+        }
+      >
+        <Typography.Paragraph type="secondary">
+          Aparecem aqui os repositórios onde o GitHub App foi instalado. Não achou algum? Use o link acima para liberar o acesso.
+        </Typography.Paragraph>
+        <Input placeholder="Filtrar…" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ marginBottom: 12 }} />
+        <List
+          dataSource={candidates}
+          locale={{ emptyText: 'Nada para adicionar.' }}
+          renderItem={(r) => (
+            <List.Item
+              actions={[
+                <Button
+                  key="add"
+                  type="primary"
+                  size="small"
+                  loading={busy === `add-${r.githubId}`}
+                  onClick={() =>
+                    act(`add-${r.githubId}`, () =>
+                      api('/repos', { method: 'POST', body: JSON.stringify({ githubId: r.githubId, installationId: r.installationId }) }),
+                    )
+                  }
+                >
+                  {busy === `add-${r.githubId}` ? 'Ativando…' : 'Monitorar'}
+                </Button>,
+              ]}
+            >
+              <List.Item.Meta
+                title={r.fullName}
+                description={`${r.language ?? 'sem linguagem'} · ${r.defaultBranch}${r.private ? ' · privado' : ''}`}
+              />
+            </List.Item>
           )}
-        </div>
-        <p className="muted small">
-          Aparecem aqui os repositórios onde o GitHub App foi instalado. Não achou algum? Use o botão acima para liberar o acesso.
-        </p>
-        <input className="input" placeholder="Filtrar…" value={filter} onChange={(e) => setFilter(e.target.value)} />
-        <ul className="repo-list">
-          {candidates.map((r) => (
-            <li key={r.githubId}>
-              <div>
-                <strong>{r.fullName}</strong>
-                <span className="muted small">
-                  {' '}
-                  · {r.language ?? 'sem linguagem'} · {r.defaultBranch}
-                  {r.private ? ' · privado' : ''}
-                </span>
-              </div>
-              <button
-                className="btn small primary"
-                disabled={busy !== null}
-                onClick={() =>
-                  act(`add-${r.githubId}`, () =>
-                    api('/repos', { method: 'POST', body: JSON.stringify({ githubId: r.githubId, installationId: r.installationId }) }),
-                  )
-                }
-              >
-                {busy === `add-${r.githubId}` ? 'Ativando…' : 'Monitorar'}
-              </button>
-            </li>
-          ))}
-          {candidates.length === 0 && <li className="muted">Nada para adicionar.</li>}
-        </ul>
-      </section>
-    </>
+        />
+      </Card>
+    </Space>
   );
 }

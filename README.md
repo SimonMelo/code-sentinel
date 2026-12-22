@@ -160,6 +160,16 @@ Abra http://localhost:3000 → **Entrar com GitHub** → **Instalar / escolher r
 
 Logs do worker: `docker compose logs -f worker`.
 
+### 7. Dados de demonstração (opcional)
+
+Para ver o dashboard populado sem precisar rodar uma varredura real, após já ter feito login pelo menos uma vez:
+
+```powershell
+npm run seed:demo
+```
+
+Isso cria um repositório fictício com varreduras e achados de exemplo, vinculado à sua conta.
+
 ---
 
 ## Estrutura

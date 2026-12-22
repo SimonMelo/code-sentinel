@@ -3,9 +3,26 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Col,
+  Input,
+  Row,
+  Select,
+  Space,
+  Statistic,
+  Tooltip,
+  Typography,
+} from 'antd';
+import { PageLoading } from '@/components/PageLoading';
+import { Pill } from '@/components/Pill';
 import { SeverityBadge, SeverityCounts } from '@/components/SeverityBar';
 import { api } from '@/lib/api';
 import { STATUS_LABEL, TAG_GROUPS, timeAgo, TRIAGE_LABEL } from '@/lib/format';
+import { gateColor, palette, statusColor, toolColor } from '@/lib/theme';
 import type { Finding, Repo, Scan, TriageStatus } from '@/lib/types';
 
 export default function RepoPage() {
@@ -94,192 +111,234 @@ export default function RepoPage() {
     }
   }
 
-  if (!repo) return <p className="muted">{error ?? 'Carregando…'}</p>;
+  if (!repo) return error ? <Alert type="error" message={error} showIcon /> : <PageLoading />;
 
   const summary = scan?.summary;
 
   return (
-    <>
-      <div className="page-head">
+    <Space direction="vertical" size={20} style={{ width: '100%' }}>
+      <div className="page-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <div>
-          <Link href="/repos" className="muted small">
+          <Link href="/repos" className="nav-link">
             ← Repositórios
           </Link>
-          <h1>{repo.fullName}</h1>
+          <Typography.Title level={2} style={{ margin: 0 }}>
+            {repo.fullName}
+          </Typography.Title>
         </div>
-        <button className="btn primary" onClick={scanNow} disabled={anyRunning}>
+        <Button type="primary" onClick={scanNow} disabled={anyRunning}>
           {anyRunning ? 'Varredura em andamento…' : 'Escanear agora'}
-        </button>
+        </Button>
       </div>
 
-      {error && <div className="alert">{error}</div>}
+      {error && <Alert type="error" message={error} showIcon closable onClose={() => setError(null)} />}
 
-      <div className="layout">
-        <aside className="card scans">
-          <h3>Varreduras</h3>
-          <ul>
-            {scans.map((s) => (
-              <li key={s.id} className={s.id === scanId ? 'active' : ''} onClick={() => setScanId(s.id)}>
-                <div>
-                  <span className={`status status-${s.status}`}>{STATUS_LABEL[s.status]}</span>
-                  <span className="muted small"> {timeAgo(s.createdAt)}</span>
-                </div>
-                <div className="small">
-                  {s.prNumber ? `PR #${s.prNumber}` : s.ref} · <code>{s.sha.slice(0, 7)}</code>
-                </div>
-                {s.summary && <SeverityCounts counts={s.summary.bySeverity} />}
-              </li>
-            ))}
-          </ul>
-        </aside>
-
-        <section className="content">
-          {scan?.status === 'failed' && (
-            <div className="alert">
-              <strong>A varredura falhou:</strong> <code>{scan.error}</code>
-            </div>
-          )}
-          {scan && scan.status !== 'completed' && scan.status !== 'failed' && (
-            <div className="card muted">Analisando o commit {scan.sha.slice(0, 7)}… isso pode levar alguns minutos.</div>
-          )}
-
-          {summary && (
-            <div className="card summary">
-              <div className="stat">
-                <span className="stat-n">{summary.total}</span>
-                <span className="muted small">achados</span>
-              </div>
-              <div className="stat">
-                <span className="stat-n">{summary.newCount}</span>
-                <span className="muted small">novos</span>
-              </div>
-              <div className="stat">
-                <span className={`stat-n ${summary.blockingCount ? 'danger-text' : ''}`}>{summary.blockingCount}</span>
-                <span className="muted small">bloqueantes</span>
-              </div>
-              <div className="stat">
-                <span className={`gate gate-${summary.conclusion}`}>
-                  {summary.conclusion === 'success' ? 'Gate: passou' : summary.conclusion === 'failure' ? 'Gate: reprovado' : 'Gate: neutro'}
-                </span>
-                {summary.qualityGate && <span className="muted small">SonarQube: {summary.qualityGate}</span>}
-              </div>
-              <div className="tools">
-                {Object.entries(summary.tools).map(([tool, t]) => (
-                  <span key={tool} className={`tool tool-${t.status}`} title={t.detail ?? ''}>
-                    {tool}: {t.status === 'ok' ? t.count : t.status === 'skipped' ? 'pulado' : 'erro'}
-                  </span>
-                ))}
-              </div>
-              {summary.publish.errors.length > 0 && (
-                <div className="small danger-text">Falhas ao publicar no GitHub: {summary.publish.errors.join(' | ')}</div>
-              )}
-            </div>
-          )}
-
-          {scan?.status === 'completed' && (
-            <>
-              <div className="card filters">
-                <div className="filter-row">
-                  <input className="input" placeholder="Buscar por título, arquivo, regra…" value={query} onChange={(e) => setQuery(e.target.value)} />
-                  <label className="check">
-                    <input type="checkbox" checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)} /> só novos
-                  </label>
-                  <label className="check">
-                    <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> mostrar falsos positivos e corrigidos
-                  </label>
-                  {selected.length > 0 && (
-                    <button className="btn small ghost" onClick={() => setSelected([])}>
-                      Limpar tags
-                    </button>
+      <Row gutter={20}>
+        <Col xs={24} md={7} lg={6}>
+          <Card title="Varreduras" styles={{ body: { padding: 8 } }}>
+            <Space direction="vertical" size={4} style={{ width: '100%' }}>
+              {scans.map((s) => (
+                <div key={s.id} className={`scan-item ${s.id === scanId ? 'active' : ''}`} onClick={() => setScanId(s.id)}>
+                  <Space size={6}>
+                    <Pill color={statusColor[s.status]}>{STATUS_LABEL[s.status]}</Pill>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {timeAgo(s.createdAt)}
+                    </Typography.Text>
+                  </Space>
+                  <div style={{ fontSize: 12, marginTop: 4 }}>
+                    {s.prNumber ? `PR #${s.prNumber}` : s.ref} · <code>{s.sha.slice(0, 7)}</code>
+                  </div>
+                  {s.summary && (
+                    <div style={{ marginTop: 6 }}>
+                      <SeverityCounts counts={s.summary.bySeverity} />
+                    </div>
                   )}
                 </div>
-                {facets.map((g) => (
-                  <div key={g.prefix} className="facet">
-                    <span className="facet-label">{g.label}</span>
-                    {g.tags.map(([tag, n]) => (
-                      <button key={tag} className={`chip ${selected.includes(tag) ? 'on' : ''} ${tag.startsWith('severity:') ? `sev-${tag.split(':')[1]}` : ''}`} onClick={() => toggleTag(tag)}>
-                        {tag.slice(g.prefix.length + 1)} <span className="chip-n">{n}</span>
-                      </button>
-                    ))}
-                  </div>
-                ))}
-              </div>
+              ))}
+            </Space>
+          </Card>
+        </Col>
 
-              <div className="card">
-                <div className="card-head">
-                  <h3>
-                    {visible.length} de {findings.length} achados
-                  </h3>
-                </div>
-                <table className="table findings">
-                  <tbody>
-                    {visible.map((f) => (
-                      <tr key={f.id} className={expanded === f.id ? 'open' : ''}>
-                        <td className="sev-col">
-                          <SeverityBadge severity={f.severity} />
-                          {f.isNew && <span className="pill new">novo</span>}
-                        </td>
-                        <td>
-                          <button className="link title" onClick={() => setExpanded(expanded === f.id ? null : f.id)}>
-                            {f.title}
-                          </button>
-                          <div className="small muted">
-                            {f.file ? (
-                              <a href={`https://github.com/${repo.fullName}/blob/${scan.sha}/${f.file}${f.line ? `#L${f.line}` : ''}`} target="_blank" rel="noreferrer">
-                                {f.file}
-                                {f.line ? `:${f.line}` : ''}
-                              </a>
-                            ) : (
-                              'sem arquivo'
-                            )}{' '}
-                            · {f.tool} · <code>{f.ruleId}</code>
-                          </div>
-                          {expanded === f.id && (
-                            <div className="detail">
-                              <p>{f.message}</p>
-                              {f.helpUrl && (
-                                <a href={f.helpUrl} target="_blank" rel="noreferrer">
-                                  Documentação da regra ↗
+        <Col xs={24} md={17} lg={18}>
+          <Space direction="vertical" size={20} style={{ width: '100%' }}>
+            {scan?.status === 'failed' && (
+              <Alert type="error" showIcon message="A varredura falhou" description={<code>{scan.error}</code>} />
+            )}
+            {scan && scan.status !== 'completed' && scan.status !== 'failed' && (
+              <Alert type="info" showIcon message={`Analisando o commit ${scan.sha.slice(0, 7)}… isso pode levar alguns minutos.`} />
+            )}
+
+            {summary && (
+              <Card>
+                <Row gutter={24} align="middle">
+                  <Col>
+                    <Statistic title="achados" value={summary.total} />
+                  </Col>
+                  <Col>
+                    <Statistic title="novos" value={summary.newCount} />
+                  </Col>
+                  <Col>
+                    <Statistic
+                      title="bloqueantes"
+                      value={summary.blockingCount}
+                      valueStyle={summary.blockingCount ? { color: 'var(--critical)' } : undefined}
+                    />
+                  </Col>
+                  <Col flex="auto">
+                    <Space direction="vertical" size={4}>
+                      <Pill color={gateColor[summary.conclusion]}>
+                        {summary.conclusion === 'success' ? 'Gate: passou' : summary.conclusion === 'failure' ? 'Gate: reprovado' : 'Gate: neutro'}
+                      </Pill>
+                      {summary.qualityGate && <Typography.Text type="secondary" style={{ fontSize: 12 }}>SonarQube: {summary.qualityGate}</Typography.Text>}
+                    </Space>
+                  </Col>
+                  <Col>
+                    <Space size={6} wrap>
+                      {Object.entries(summary.tools).map(([tool, t]) => {
+                        const pill = (
+                          <Pill color={toolColor[t.status]}>
+                            {tool}: {t.status === 'ok' ? t.count : t.status === 'skipped' ? 'pulado' : 'erro'}
+                          </Pill>
+                        );
+                        return t.detail ? (
+                          <Tooltip key={tool} title={t.detail}>
+                            <span>{pill}</span>
+                          </Tooltip>
+                        ) : (
+                          <span key={tool}>{pill}</span>
+                        );
+                      })}
+                    </Space>
+                  </Col>
+                </Row>
+                {summary.publish.errors.length > 0 && (
+                  <Typography.Text type="danger" style={{ fontSize: 12, display: 'block', marginTop: 10 }}>
+                    Falhas ao publicar no GitHub: {summary.publish.errors.join(' | ')}
+                  </Typography.Text>
+                )}
+              </Card>
+            )}
+
+            {scan?.status === 'completed' && (
+              <>
+                <Card>
+                  <Space wrap style={{ marginBottom: facets.length > 0 ? 10 : 0 }}>
+                    <Input.Search
+                      placeholder="Buscar por título, arquivo, regra…"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      style={{ width: 280 }}
+                      allowClear
+                    />
+                    <Checkbox checked={onlyNew} onChange={(e) => setOnlyNew(e.target.checked)}>
+                      só novos
+                    </Checkbox>
+                    <Checkbox checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)}>
+                      mostrar falsos positivos e corrigidos
+                    </Checkbox>
+                    {selected.length > 0 && (
+                      <Button size="small" type="link" onClick={() => setSelected([])}>
+                        Limpar tags
+                      </Button>
+                    )}
+                  </Space>
+                  {facets.map((g) => (
+                    <div key={g.prefix} className="facet">
+                      <span className="facet-label">{g.label}</span>
+                      {g.tags.map(([tag, n]) => (
+                        <button key={tag} className={`chip ${selected.includes(tag) ? 'on' : ''}`} onClick={() => toggleTag(tag)}>
+                          {tag.slice(g.prefix.length + 1)} <span className="chip-n">{n}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </Card>
+
+                <Card title={`${visible.length} de ${findings.length} achados`} styles={{ body: { padding: '0 20px' } }}>
+                  {visible.length === 0 ? (
+                    <Typography.Text type="secondary">Nenhum achado com esses filtros. 🎉</Typography.Text>
+                  ) : (
+                    visible.map((f) => (
+                      <div key={f.id} className="finding-row">
+                        <Row gutter={12} wrap={false}>
+                          <Col flex="110px">
+                            <Space direction="vertical" size={4}>
+                              <SeverityBadge severity={f.severity} />
+                              {f.isNew && <Pill color={palette.accent}>novo</Pill>}
+                            </Space>
+                          </Col>
+                          <Col flex="auto">
+                            <Button type="link" style={{ padding: 0, height: 'auto', fontWeight: 600 }} onClick={() => setExpanded(expanded === f.id ? null : f.id)}>
+                              {f.title}
+                            </Button>
+                            <div>
+                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                {f.file ? (
+                                  <a
+                                    className="ext-link"
+                                    href={`https://github.com/${repo.fullName}/blob/${scan.sha}/${f.file}${f.line ? `#L${f.line}` : ''}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    {f.file}
+                                    {f.line ? `:${f.line}` : ''}
+                                  </a>
+                                ) : (
+                                  'sem arquivo'
+                                )}{' '}
+                                · {f.tool} · <code>{f.ruleId}</code>
+                              </Typography.Text>
+                            </div>
+                            {expanded === f.id && (
+                              <div style={{ margin: '8px 0' }}>
+                                <Typography.Paragraph style={{ marginBottom: 8 }}>{f.message}</Typography.Paragraph>
+                                {f.helpUrl && (
+                                  <a className="ext-link" href={f.helpUrl} target="_blank" rel="noreferrer" style={{ display: 'block', marginBottom: 8 }}>
+                                    Documentação da regra ↗
+                                  </a>
+                                )}
+                                <div className="tags">
+                                  {f.tags.map((t) => (
+                                    <button key={t} className={`tag ${selected.includes(t) ? 'on' : ''}`} onClick={() => toggleTag(t)}>
+                                      {t}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </Col>
+                          <Col flex="180px">
+                            <Space direction="vertical" size={4} align="end" style={{ width: '100%' }}>
+                              <Select
+                                size="small"
+                                value={f.triageStatus}
+                                style={{ width: 160 }}
+                                onChange={(value) => triage(f, value as TriageStatus)}
+                                options={(Object.keys(TRIAGE_LABEL) as TriageStatus[]).map((s) => ({ value: s, label: TRIAGE_LABEL[s] }))}
+                              />
+                              {f.issueNumber && (
+                                <a
+                                  className="ext-link"
+                                  href={`https://github.com/${repo.fullName}/issues/${f.issueNumber}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ fontSize: 12 }}
+                                >
+                                  issue #{f.issueNumber}
                                 </a>
                               )}
-                            </div>
-                          )}
-                          <div className="tags">
-                            {f.tags.map((t) => (
-                              <button key={t} className={`tag ${selected.includes(t) ? 'on' : ''}`} onClick={() => toggleTag(t)}>
-                                {t}
-                              </button>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="triage-col">
-                          <select value={f.triageStatus} onChange={(e) => triage(f, e.target.value as TriageStatus)}>
-                            {(Object.keys(TRIAGE_LABEL) as TriageStatus[]).map((s) => (
-                              <option key={s} value={s}>
-                                {TRIAGE_LABEL[s]}
-                              </option>
-                            ))}
-                          </select>
-                          {f.issueNumber && (
-                            <a className="small" href={`https://github.com/${repo.fullName}/issues/${f.issueNumber}`} target="_blank" rel="noreferrer">
-                              issue #{f.issueNumber}
-                            </a>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                    {visible.length === 0 && (
-                      <tr>
-                        <td className="muted">Nenhum achado com esses filtros. 🎉</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </section>
-      </div>
-    </>
+                            </Space>
+                          </Col>
+                        </Row>
+                      </div>
+                    ))
+                  )}
+                </Card>
+              </>
+            )}
+          </Space>
+        </Col>
+      </Row>
+    </Space>
   );
 }

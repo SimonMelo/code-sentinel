@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { UserMenu } from '@/components/UserMenu';
+import { AntdRegistry } from '@ant-design/nextjs-registry';
+import { ConfigProvider } from 'antd';
+import { AppHeader } from '@/components/AppHeader';
+import { antdTheme } from '@/lib/theme';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -12,13 +14,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="pt-BR">
       <body>
-        <header className="topbar">
-          <Link href="/repos" className="brand">
-            <span className="brand-mark">◆</span> Code Sentinel
-          </Link>
-          <UserMenu />
-        </header>
-        <main className="container">{children}</main>
+        <AntdRegistry>
+          <ConfigProvider theme={antdTheme}>
+            <div className="app-shell">
+              <AppHeader />
+              <main className="container">{children}</main>
+            </div>
+          </ConfigProvider>
+        </AntdRegistry>
       </body>
     </html>
   );

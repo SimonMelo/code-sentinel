@@ -1,18 +1,23 @@
+import { Space, Tooltip } from 'antd';
+import { Pill } from '@/components/Pill';
 import { SEVERITIES, SEVERITY_LABEL } from '@/lib/format';
+import { severityColor } from '@/lib/theme';
 import type { Severity } from '@/lib/types';
 
 export function SeverityCounts({ counts }: { counts: Partial<Record<Severity, number>> }) {
   return (
-    <div className="sev-counts">
-      {SEVERITIES.filter((s) => s !== 'info').map((s) => (
-        <span key={s} className={`sev-count sev-${s}`} title={SEVERITY_LABEL[s]}>
-          {counts[s] ?? 0}
-        </span>
+    <Space size={6} wrap>
+      {SEVERITIES.filter((s) => s !== 'info' && counts[s]).map((s) => (
+        <Tooltip key={s} title={SEVERITY_LABEL[s]}>
+          <span>
+            <Pill color={severityColor[s]}>{counts[s]}</Pill>
+          </span>
+        </Tooltip>
       ))}
-    </div>
+    </Space>
   );
 }
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
-  return <span className={`badge sev-${severity}`}>{SEVERITY_LABEL[severity]}</span>;
+  return <Pill color={severityColor[severity]}>{SEVERITY_LABEL[severity]}</Pill>;
 }
