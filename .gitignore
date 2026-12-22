@@ -3,4 +3,13 @@ dist/
 .next/
 *.tsbuildinfo
 .env
+.env.local
+.env.*.local
 *.pem
+npm-debug.log*
+*.log
+coverage/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
